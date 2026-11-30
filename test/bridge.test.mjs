@@ -46,13 +46,13 @@ async function register(context, overrides = {}) {
   })), context);
 }
 
-async function begin(context, registration = {}) {
-  const registered = await register(context, registration);
+async function begin(context, registration = {}, callback = redirect) {
+  const registered = await register(context, { ...registration, redirect_uris: [callback] });
   assert.equal(registered.status, 201);
   const client = await registered.json();
   const verifier = randomBytes(32).toString('base64url');
   const query = new URLSearchParams({
-    client_id: client.client_id, redirect_uri: redirect, response_type: 'code',
+    client_id: client.client_id, redirect_uri: callback, response_type: 'code',
     scope: 'kaggle', resource, state: 'opaque-state-from-gemini',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256',
@@ -85,12 +85,13 @@ async function approve(context, flow, override = {}) {
   })), context);
 }
 
-async function authorize(context, registration = {}) {
-  const flow = await begin(context, registration);
+async function authorize(context, registration = {}, callback = redirect) {
+  const flow = await begin(context, registration, callback);
   const allowed = await approve(context, flow);
   assert.equal(allowed.status, 303);
   const location = new URL(allowed.headers.get('location'));
-  assert.equal(location.origin + location.pathname, redirect);
+  assert.equal(location.origin + location.pathname, callback);
+  assert.equal(location.searchParams.get('iss'), origin);
   assert.equal(location.searchParams.get('state'), flow.query.get('state'));
   const code = location.searchParams.get('code');
   assert.ok(code);
@@ -321,4 +322,24 @@ test('confidential client can refresh after access expiry, within its original g
     const denied = await refresh(wrong);
     assert.ok(denied.status >= 400);
   }
+});
+
+
+test('ChatGPT stable callback supports PKCE and issuer identification', async () => {
+  const context = fixture();
+  const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
+  const flow = await authorize(context, {}, callback);
+  const result = await exchange(context, flow, { redirect_uri: callback });
+  assert.equal(result.status, 200);
+  assert.ok(verifyAccess((await result.json()).access_token, context));
+  const metadata = await oauth(request('/.well-known/oauth-authorization-server'), context);
+  assert.equal((await metadata.json()).authorization_response_iss_parameter_supported, true);
+  for (const uri of [callback + '?evil=1', callback + '/extra', 'https://chatgpt.com.evil.example/connector_platform_oauth_redirect']) {
+    assert.equal((await register(context, { redirect_uris: [uri] })).status, 400);
+  }
+  const deniedFlow = await begin(context, {}, callback);
+  const denied = await approve(context, deniedFlow, { form: { decision: 'deny' } });
+  const location = new URL(denied.headers.get('location'));
+  assert.equal(location.searchParams.get('iss'), origin);
+  assert.equal(location.searchParams.get('error'), 'access_denied');
 });
