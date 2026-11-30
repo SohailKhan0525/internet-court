@@ -1,6 +1,6 @@
-# Kaggle MCP bridge for Gemini
+# Kaggle MCP bridge for Gemini and ChatGPT
 
-This personal MCP server connects Gemini to the owner's Kaggle account. It forwards MCP requests to Kaggle's official server at `https://www.kaggle.com/mcp`. Tool discovery, pagination and calls use Kaggle's live catalog. This includes tools that modify or delete resources and start notebook jobs.
+This personal MCP server connects Gemini and ChatGPT to the owner's Kaggle account. It forwards MCP requests to Kaggle's official server at `https://www.kaggle.com/mcp`. Tool discovery, pagination and calls use Kaggle's live catalog. This includes tools that modify or delete resources and start notebook jobs.
 
 ## Connect from Gemini
 
@@ -9,6 +9,10 @@ This personal MCP server connects Gemini to the owner's Kaggle account. It forwa
 3. On the bridge consent page, enter the separate `BRIDGE_OWNER_PASSWORD` from [Vercel project settings](https://vercel.com/qofenoai7093/internet-court/settings/environment-variables) and approve the connection. Only enter this password on the production bridge origin.
 
 The bridge serves protected resource metadata at `/.well-known/oauth-protected-resource/mcp` and authorization server metadata at `/.well-known/oauth-authorization-server`. Registration, authorization and token exchange use `/oauth/register`, `/oauth/authorize` and `/oauth/token`. The primary scope is `kaggle`. Google chooses its callback when registering.
+
+## Connect from ChatGPT
+
+In ChatGPT's custom plugin creation settings, use the same MCP URL, select OAuth and dynamic client registration (leave client credentials blank). Approve the connection using the existing bridge owner password on the production origin. The stable callback is `https://chatgpt.com/connector_platform_oauth_redirect`; the bridge advertises RFC 9207 issuer identification and returns the issuer with authorization responses. Available operations depend on your ChatGPT plan and tool policies.
 
 ## Production settings
 
